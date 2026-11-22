@@ -1,8 +1,10 @@
-import numpy as np
-
 from datetime import date
 
-from common import load
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+import numpy as np
+
+from common import OUT_DIR, load, setup_font
 
 GROUPS = {
     "鬼泣5": "动作", "剑星": "动作", "浪人崛起": "动作",
@@ -29,6 +31,43 @@ def main():
     daily = daily[(daily["date"] >= date(2026, 10, 19)) & (daily["date"] < daily["date"].max())]
     curve = daily.groupby(["date", "did_grp"])["rel"].mean().unstack()
     print(curve.round(3))
+
+    gap = curve[["动作", "魂类"]].sub(curve["对照"], axis=0)
+
+    setup_font()
+    fig, (ax1, ax2) = plt.subplots(2, 1, sharex=True, figsize=(11, 8))
+    for col in ["动作", "魂类", "对照"]:
+        ax1.plot(curve.index, curve[col], marker="o", label=col)
+    ax1.set_title("各组相对发售前的变化（对数）")
+    ax1.legend()
+
+    for col in ["动作", "魂类"]:
+        ax2.plot(gap.index, gap[col], marker="o", label=f"{col} - 对照")
+    ax2.set_title("与对照组的差（每天的差中差）")
+    ax2.legend()
+
+    for ax in (ax1, ax2):
+        ax.axhline(0, color="gray", linewidth=0.8)
+        ax.axvline(date(2026, 10, 29), color="red", linestyle="--")
+    ax2.xaxis.set_major_locator(mdates.DayLocator(interval=2, tz="UTC"))
+    ax2.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d", tz="UTC"))
+    
+    OUT_DIR.mkdir(exist_ok=True)
+    fig.savefig(OUT_DIR / "11_did.png", dpi=100)
+    print("保存", OUT_DIR / "11_did.png")
+
+    post = daily[(daily["date"] >= date(2026, 10, 30)) & (daily["date"] <= date(2026, 11, 12))]
+    options = {
+        "三款都用": ["刺客信条：大革命", "极限竞速：地平线6", "生化危机9：安魂曲"],
+        "去掉刺客信条": ["极限竞速：地平线6", "生化危机9：安魂曲"],
+        "去掉生化危机9": ["刺客信条：大革命", "极限竞速：地平线6"],
+        "只用地平线6": ["极限竞速：地平线6"],
+    }
+    for name, controls in options.items():
+        c = post[post["game"].isin(controls)]["rel"].mean()
+        a = post[post["did_grp"] == "动作"]["rel"].mean() - c
+        s = post[post["did_grp"] == "魂类"]["rel"].mean() - c
+        print(f"{name}：动作 {a:+.3f}，魂类 {s:+.3f}")
 
 
 if __name__ == "__main__":
